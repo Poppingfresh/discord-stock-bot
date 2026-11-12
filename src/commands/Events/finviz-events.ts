@@ -13,8 +13,26 @@ interface FinVizTable {
 }
 
 // Finviz moved the events table off the homepage. The economic calendar page embeds the
-// whole week as JSON in <script id="route-init-data"> (same source scripts/scrapeCalendar.py uses).
+// whole week as JSON (same source scripts/scrapeCalendar.py uses). Its location has changed:
+//   until ~2026-10-29: <script id="route-init-data">  -> data.entries
+//   since ~2026-10-30: <script type="application/json" data-ssr-props="ssr-island-N">  (nesting unconfirmed)
+// So we check every candidate script and search each one for the "entries" array instead of a fixed path.
 const CALENDAR_URL = 'https://finviz.com/calendar/economic';
+const DATA_SCRIPTS = 'script#route-init-data, script[data-ssr-props]';
+
+// Depth-first search for an array named "entries" whose items look like calendar events.
+const findEntries = (node: any): any[] | null => {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node.entries) && node.entries.some((e: any) => e && typeof e.event === 'string')) {
+    return node.entries;
+  }
+  const children = Array.isArray(node) ? node : Object.values(node);
+  for (const child of children) {
+    const found = findEntries(child);
+    if (found) return found;
+  }
+  return null;
+};
 
 const display = (v: unknown): string => (v === null || v === undefined || v === '' ? '-' : String(v));
 
@@ -40,12 +58,26 @@ export const getFinvizEventsTable = async (
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; discord-stock-bot/1.0)' },
   });
   const $ = cheerio.load(result.body);
-  const raw = $('script#route-init-data').html();
-  if (!raw) {
-    throw new Error(`!events: route-init-data script tag not found at ${CALENDAR_URL}`);
+  const scripts = $(DATA_SCRIPTS).toArray();
+  if (scripts.length === 0) {
+    throw new Error(`!events: no route-init-data or data-ssr-props script tag found at ${CALENDAR_URL}`);
   }
 
-  const entries: any[] = JSON.parse(raw)?.data?.entries ?? [];
+  let entries: any[] | null = null;
+  for (const el of scripts) {
+    const raw = $(el).html();
+    if (!raw) continue;
+    try {
+      entries = findEntries(JSON.parse(raw));
+    } catch {
+      continue; // not JSON; try the next script
+    }
+    if (entries) break;
+  }
+  if (!entries) {
+    throw new Error(`!events: found ${scripts.length} data script(s) but no "entries" array at ${CALENDAR_URL}`);
+  }
+
   const today = localDateKey(new Date());
 
   return entries

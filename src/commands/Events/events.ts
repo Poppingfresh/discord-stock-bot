@@ -11,7 +11,14 @@ export const EventsCommand: ICommand = {
   showInHelp: true,
   trigger: (msg: Message) => msg.content.startsWith('!events'),
   command: async (message: SendableMessage) => {
-    const table = await getFinvizEventsTable();
+    let table;
+    try {
+      table = await getFinvizEventsTable();
+    } catch (error) {
+      console.error('!events fetch failed:', error);
+      await message.channel.send("Couldn't load today's events from Finviz right now.");
+      return Promise.resolve();
+    }
     // eslint-disable-next-line no-nested-ternary
     table.sort((a, b) => ((a.impact < b.impact) ? 1 : ((b.impact < a.impact) ? -1 : 0)));
     // Discord embeds allow at most 25 fields; table is sorted high-impact first.
