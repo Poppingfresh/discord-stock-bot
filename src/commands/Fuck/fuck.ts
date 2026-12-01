@@ -496,9 +496,9 @@ export const HurfCommand: ICommand = {
       const matches = lines1.filter((line: string) => entireWord.test(line));
       const termFound = matches.length > 0;
 
-      // Claude odds: 25% when the term is in the static file, 50% when it isn't.
-      const claudeChance = termFound ? 0.25 : 0.5;
-      if (Math.random() < claudeChance) try {
+      // A term missing from the static file always goes to Claude; a found term 25% of the time.
+      const useClaude = !termFound || Math.random() < 0.25;
+      if (useClaude) try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
         const response = await fetch('http://localhost:3456/hurf', {
@@ -519,7 +519,7 @@ export const HurfCommand: ICommand = {
         console.error('HurfBot API unavailable, falling back to static file:', err);
       }
 
-      // Use static file if Claude wasn't chosen or failed
+      // Use static file if Claude wasn't chosen or failed; a random line only when nothing matched
       if (!line1) {
         if (termFound) {
           line1 = matches[Math.floor(Math.random() * matches.length)];
