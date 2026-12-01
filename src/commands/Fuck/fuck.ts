@@ -3,7 +3,6 @@ import { Message } from 'discord.js';
 import { ICommand } from '../../icommand';
 import { TickerTracker } from '../../services/tickerTracker';
 import { getFinvizScreenWholeTable } from '../Screener/finviz-screener';
-import { beginMatrix } from './hurfbot';
 
 const ManateeCases = [-1, -1, -1, -1, -1];
 const SepCases = [-1, -1, -1, -1, -1, -1];
@@ -478,22 +477,26 @@ export const HurfCommand: ICommand = {
   showInHelp: false,
   trigger: (msg: Message) => (msg.content.toLocaleLowerCase().startsWith('!hurf')),
   command: async (message: Message) => {
-    const args = message.content.toLowerCase().split(' ');
-    const hasArg = args.length > 1 && args[1].trim() !== '';
+    // Everything after the command word is the search term, so multi-word phrases work
+    const arg = message.content.trim().split(/\s+/).slice(1)
+      .join(' ')
+      .toLowerCase();
     // Custom !hurf search if argument is passed
-    if (hasArg) {
-      const arg = args[1].toLowerCase();
+    if (arg !== '') {
       let line1: string | undefined;
 
-      // Search static file for whole-word matches only
+      // Search static file for whole-word matches only. The term is escaped so characters
+      // like ( or + match literally, and lookarounds stand in for \b so terms that start
+      // or end with punctuation ($tsla) still match.
       const fs1 = require('fs');
       const fileContent1 = fs1.readFileSync('./src/commands/Fuck/images/hurfGPT_lite.txt', 'utf-8');
       const lines1 = fileContent1.split('\n').filter((l: string) => l.trim() !== '');
-      const entireWord = new RegExp(`\\b${arg}\\b`, 'i');
+      const escapedArg = arg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const entireWord = new RegExp(`(?<!\\w)${escapedArg}(?!\\w)`, 'i');
       const matches = lines1.filter((line: string) => entireWord.test(line));
       const termFound = matches.length > 0;
 
-      // If term found: 50/50 Claude vs static. If not found: 80% Claude, 20% static.
+      // Claude odds: 25% when the term is in the static file, 50% when it isn't.
       const claudeChance = termFound ? 0.25 : 0.5;
       if (Math.random() < claudeChance) try {
         const controller = new AbortController();
@@ -535,7 +538,7 @@ export const HurfCommand: ICommand = {
   		"./src/commands/Fuck/images/hurf03.png",
   		"./src/commands/Fuck/images/hurf04.png",
   		"./src/commands/Fuck/images/hurf05.png",
-  		"./src/commands/Fuck/images/hurf05.png",
+  		"./src/commands/Fuck/images/hurf06.png",
         "./src/commands/Fuck/images/hurf07.png",
         "./src/commands/Fuck/images/hurf08.png",
   		"./src/commands/Fuck/images/hurf09.png",
